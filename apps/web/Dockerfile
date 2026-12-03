@@ -1,7 +1,7 @@
 # ---- build ----
 FROM node:22-alpine AS build
 WORKDIR /app
-ARG NEXT_PUBLIC_API_PORT=4000
+ARG NEXT_PUBLIC_API_PORT=8477
 ENV NEXT_PUBLIC_API_PORT=$NEXT_PUBLIC_API_PORT NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/

@@ -39,7 +39,7 @@ const monitorInfo = (row: DeviceRow, l: Live | null): MonitorInfo => {
     authProtocol: (c.authProtocol as string) ?? null, privProtocol: (c.privProtocol as string) ?? null,
     sshUsername: row.monitor === 'ssh' ? (c.username as string) ?? null : null, hostKey: row.monitor === 'ssh' ? (c.hostKey as string) ?? null : null,
     hasSecret: !!row.monitor_secret_enc,
-    lastError: l?.error ?? null, sysDescr: l?.sysDescr ?? null, uptimeS: l?.uptimeS ?? null, lastSeen: l?.lastSeen ? new Date(l.lastSeen).toISOString() : null,
+    notes: l?.notes ?? [], lastError: l?.error ?? null, sysDescr: l?.sysDescr ?? null, uptimeS: l?.uptimeS ?? null, lastSeen: l?.lastSeen ? new Date(l.lastSeen).toISOString() : null,
   };
 };
 

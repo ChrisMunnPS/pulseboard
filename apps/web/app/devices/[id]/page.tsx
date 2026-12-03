@@ -104,6 +104,7 @@ export default function DeviceDetailPage() {
       </div>
 
       {sim && <p className="mb-3 rounded-lg border border-warn p-3 text-sm" role="status"><span className="text-warn">◌ Simulated data.</span> These numbers are made up. Choose Edit to monitor this device for real.</p>}
+      {!sim && m.notes.length > 0 && <p className="mb-3 rounded-lg border border-warn p-3 text-sm" role="status"><span className="text-warn">▲ Limited data:</span> {m.notes.join(' ')}</p>}
       {!sim && m.lastError && <p className="mb-3 rounded-lg border border-crit p-3 text-sm text-crit" role="alert">✖ Last check failed: {m.lastError}</p>}
       {!sim && <p className="mb-3 text-sm text-muted">Remote actions (reboot, kill process, restart service) are not available on monitored devices yet.</p>}
 

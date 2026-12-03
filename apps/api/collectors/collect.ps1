@@ -13,7 +13,7 @@
 # Anything else is treated as "metrics".
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false   # UTF-8 without a byte-order mark
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }   # UTF-8 without a byte-order mark; skipped when there is no console
 $mode = if ($env:SSH_ORIGINAL_COMMAND -eq 'inventory') { 'inventory' } else { 'metrics' }
 
 function Txt($v, [int]$max = 200) {
@@ -25,6 +25,7 @@ function Txt($v, [int]$max = 200) {
 function Num($v, [int]$digits = 1) { if ($null -eq $v) { return $null } else { return [math]::Round([double]$v, $digits) } }
 function Emit($obj) { $obj | ConvertTo-Json -Depth 8 -Compress }
 
+try {
 $os = Get-CimInstance Win32_OperatingSystem
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 
@@ -33,19 +34,33 @@ if ($mode -eq 'metrics') {
   $before = @{}
   Get-Process | ForEach-Object { $before[$_.Id] = $_.CPU }
   $t0 = Get-Date
-  $samples = Get-Counter -Counter '\Processor(*)\% Processor Time', '\Network Interface(*)\Bytes Received/sec', '\Network Interface(*)\Bytes Sent/sec' -SampleInterval 1 -MaxSamples 2
-  $secs = [math]::Max(0.5, ((Get-Date) - $t0).TotalSeconds)
-  $last = $samples[-1].CounterSamples
-
-  $cores = @($last | Where-Object { $_.Path -like '*\processor(*)\% processor time' -and $_.InstanceName -match '^\d+$' } |
-    Sort-Object { [int]$_.InstanceName } | ForEach-Object { Num $_.CookedValue 1 })
-  $totalSample = $last | Where-Object { $_.Path -like '*\processor(_total)\% processor time' } | Select-Object -First 1
-
-  $rx = @{}; $tx = @{}
-  foreach ($s in $last) {
-    if ($s.Path -like '*bytes received/sec') { $rx[$s.InstanceName] = $s.CookedValue }
-    elseif ($s.Path -like '*bytes sent/sec') { $tx[$s.InstanceName] = $s.CookedValue }
+  $notes = @()
+  # Performance counters can be read by administrators and by members of "Performance Monitor Users". Without them
+  # the collector still works, with less detail, and says so in "notes" instead of failing.
+  $samples = $null
+  try { $samples = Get-Counter -Counter '\Processor(*)\% Processor Time', '\Network Interface(*)\Bytes Received/sec', '\Network Interface(*)\Bytes Sent/sec' -SampleInterval 1 -MaxSamples 2 -ErrorAction Stop } catch { $samples = $null }
+  $last = $null
+  if ($samples) { $last = @($samples)[-1].CounterSamples }
+  if (-not $last) {
+    $notes += 'Performance counters are not available to this user, so CPU per core and network rates are missing. Add the user to the "Performance Monitor Users" group (the Pulseboard setup script does this).'
+    Start-Sleep -Seconds 1   # keep the one-second window used for process CPU
   }
+  $secs = [math]::Max(0.5, ((Get-Date) - $t0).TotalSeconds)
+
+  # Everything that comes from the counters is skipped when they are not available
+  $cores = @(); $totalSample = $null; $rx = @{}; $tx = @{}
+  if ($last) {
+    $cores = @($last | Where-Object { $_.Path -like '*\processor(*)\% processor time' -and $_.InstanceName -match '^\d+$' } |
+      Sort-Object { [int]$_.InstanceName } | ForEach-Object { Num $_.CookedValue 1 })
+    $totalSample = $last | Where-Object { $_.Path -like '*\processor(_total)\% processor time' } | Select-Object -First 1
+    foreach ($s in $last) {
+      if ($s.Path -like '*bytes received/sec') { $rx[$s.InstanceName] = $s.CookedValue }
+      elseif ($s.Path -like '*bytes sent/sec') { $tx[$s.InstanceName] = $s.CookedValue }
+    }
+  }
+  # Overall CPU load: from the counters, or (without them) the average Windows keeps in the processor record
+  $load = $null
+  if ($totalSample) { $load = $totalSample.CookedValue } elseif ($cpu) { $load = $cpu.LoadPercentage }
   # Performance counters name adapters with a few characters replaced
   function CounterName($d) { return ((([string]$d) -replace '\(', '[' -replace '\)', ']' -replace '#', '_' -replace '/', '_' -replace '\\', '_').ToLower()) }
   $net = @(Get-NetAdapter -Physical | ForEach-Object {
@@ -78,12 +93,13 @@ if ($mode -eq 'metrics') {
   } | Select-Object -First 1500)
 
   $totalKb = [double]$os.TotalVisibleMemorySize
+  $ErrorActionPreference = 'Stop'   # from here a problem is reported instead of silently producing nothing
   Emit @{
     schema = 1; hostname = (Txt $env:COMPUTERNAME 80); os = (Txt $os.Caption 120)
     uptimeS = [math]::Round(((Get-Date) - $os.LastBootUpTime).TotalSeconds)
-    cpu = @{ model = (Txt $cpu.Name 120); loadPct = (Num $totalSample.CookedValue 1); perCore = $cores }
+    cpu = @{ model = (Txt $cpu.Name 120); loadPct = (Num $load 1); perCore = $cores }
     memory = @{ totalBytes = ($totalKb * 1024); usedBytes = (($totalKb - [double]$os.FreePhysicalMemory) * 1024) }
-    volumes = $vols; network = $net; processes = $procs; services = $svcs
+    volumes = $vols; network = $net; processes = $procs; services = $svcs; notes = @($notes)
   }
   exit 0
 }
@@ -124,6 +140,8 @@ $apps = @($apps | Sort-Object { $_.name } -Unique | Select-Object -First 800)
 $biosDate = $null
 if ($bios.ReleaseDate) { $biosDate = $bios.ReleaseDate.ToString('yyyy-MM-dd') }
 
+$ErrorActionPreference = 'Stop'   # from here a problem is reported instead of silently producing nothing
+
 Emit @{
   schema = 1; hostname = (Txt $env:COMPUTERNAME 80); osName = (Txt $os.Caption 120); osBuild = (Txt "$($os.Version) (build $($os.BuildNumber))" 80)
   system = @{
@@ -134,4 +152,9 @@ Emit @{
   cpu = @{ model = (Txt $cpu.Name 120); cores = $cpu.NumberOfCores; threads = $cpu.NumberOfLogicalProcessors }
   memory = @{ totalBytes = [double]$cs.TotalPhysicalMemory }
   ramModules = $mods; disks = $disks; gpus = $gpus; apps = $apps
+}
+} catch {
+  # Shown by Pulseboard: it reads this error text when the collector produces no data
+  [Console]::Error.WriteLine(('collect.ps1 failed: {0} (line {1})' -f $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber))
+  exit 1
 }

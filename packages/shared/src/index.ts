@@ -87,6 +87,8 @@ export interface MonitorInfo {
   /** true when credentials are saved (they are never sent back) */
   hasSecret: boolean;
   lastError: string | null; sysDescr: string | null; uptimeS: number | null; lastSeen: string | null;
+  /** The collector reached the device but could not read everything (for example, missing permissions). */
+  notes: string[];
 }
 
 export interface DiskInfo { model: string; detail: string | null; serial?: string | null; sizeBytes?: number | null; mediaType?: string | null }

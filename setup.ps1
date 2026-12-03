@@ -31,4 +31,4 @@ if (-not ($dbPassword -and $jwtSecret -and $adminPassword)) { throw 'Could not g
 
 Write-Host 'Created .env'
 Write-Host "Admin sign-in: $email / $adminPassword"
-Write-Host 'Next: docker compose up -d, then open http://localhost:3000'
+Write-Host 'Next: docker compose up -d, then open http://localhost:8476'

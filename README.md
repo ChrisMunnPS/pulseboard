@@ -14,9 +14,9 @@ You need [Docker](https://docs.docker.com/get-docker/) and nothing else.
    - Linux or macOS: `./setup.sh`
    - Windows PowerShell: `./setup.ps1`
 2. Start everything: `docker compose up -d`
-3. Open <http://localhost:3000> and sign in with the admin details the setup script printed.
+3. Open <http://localhost:8476> and sign in with the admin details the setup script printed.
 
-The first start builds the images, so allow a few minutes. Demo devices and alerts load automatically while `SEED_DEMO=true` in `.env`.
+The first start builds the images, so allow a few minutes. The web page is on port **8476** and the API on **8477** (3000 and 4000 are used by so many other containers that they often clash). Change `WEB_PORT` and `API_PORT` in `.env` if you need others, then run `docker compose up -d --build`. Demo devices and alerts load automatically while `SEED_DEMO=true` in `.env`.
 
 ## 🔄 Upgrading
 
@@ -25,7 +25,7 @@ git pull
 docker compose up -d --build
 ```
 
-Database changes apply themselves on startup. The first start after upgrading to 0.3.0 signs everyone out once. The running version is shown at `http://localhost:4000/health`.
+Database changes apply themselves on startup. The first start after upgrading to 0.3.0 signs everyone out once. The running version is shown at `http://localhost:8477/health`.
 
 ## 💾 Backup and restore
 
@@ -44,7 +44,7 @@ docker compose exec -T db psql -U pulse pulse < backup.sql
 | Symptom | What to do |
 |---|---|
 | API exits straight away | Run `docker compose logs api`. It prints a plain-English list of missing settings. |
-| Web page cannot sign in | Check that port 4000 is reachable from your browser. If you changed `API_PORT`, run `docker compose up -d --build`. |
+| Web page cannot sign in | Check that port 8477 is reachable from your browser. If you changed `API_PORT`, run `docker compose up -d --build`. |
 | Every ping device shows "No reply" although it is up | The API sends pings without special privileges. If your Docker setup blocks that, switch those devices to TCP or SNMP monitoring. |
 | Forgot the admin password | The first admin is only created on an empty database. Change it in `.env`, then run `docker compose down -v` (this deletes all data) and start again. |
 
@@ -113,16 +113,16 @@ Add a device (Devices, then **+ Add device**) and pick how to check it:
 SSH is agentless: nothing is installed except a small **read-only script** that you can read first. No passwords are used.
 
 1. Add the device and choose **SSH**. Pulseboard offers the collector script for download and creates a **key that belongs to that device**.
-2. On the computer, install the script, and add the `authorized_keys` line Pulseboard shows. That line limits the key to the one script: it cannot open a shell, forward ports or run anything else.
+2. **Windows:** download the one-step setup script from the form, open PowerShell **as Administrator**, and run it (`powershell -ExecutionPolicy Bypass -File .\pulseboard-setup.ps1`). It installs the OpenSSH Server if needed, the collector and the key, and shows the computer's fingerprint. **Linux:** install the collector and add the `authorized_keys` line Pulseboard shows. That line limits the key to the one script: it cannot open a shell, forward ports or run anything else. The line is text for a file, never a command: do not paste it into PowerShell, a command prompt or the Run box.
 3. Use **Test connection**. Pulseboard shows the computer's SSH **host key fingerprint**. Compare it with the computer (the form shows the command) and tick the box. Pulseboard remembers it, and a different key later stops the connection and is reported, which protects against impersonation.
 
-On **Windows** you need the OpenSSH Server optional feature and a standard (non-administrator) user. On **Linux**, an ordinary user is enough; RAM modules and speed also need one optional `sudo` rule, shown in the form. The Windows script was syntax-checked with PowerShell but has not been run on a real Windows machine by the author, so report anything odd.
+On **Windows** you need the OpenSSH Server optional feature and, ideally, a standard (non-administrator) user. The setup script adds that user to the "Performance Monitor Users" group, which is what lets it read CPU and network counters. Without it Pulseboard still works but shows a "Limited data" note. On **Linux**, an ordinary user is enough; RAM modules and speed also need one optional `sudo` rule, shown in the form. The Windows script was syntax-checked with PowerShell but has not been run on a real Windows machine by the author, so report anything odd.
 
 Collection runs about once a minute (it is heavier than ping or SNMP), and hardware details refresh hourly.
 
 ## 🔢 Versioning and releases
 
-Pulseboard uses [Semantic Versioning](https://semver.org). The version appears on the sign-in page, in the sidebar and at `http://localhost:4000/health`, and every change is recorded in [CHANGELOG.md](CHANGELOG.md). Releases are tagged `vX.Y.Z`; the Docker images are tagged with the same number. Commit conventions, the release process and what counts as a breaking change are in [CONTRIBUTING.md](CONTRIBUTING.md). Before upgrading, read the changelog entries between your version and the new one.
+Pulseboard uses [Semantic Versioning](https://semver.org). The version appears on the sign-in page, in the sidebar and at `http://localhost:8477/health`, and every change is recorded in [CHANGELOG.md](CHANGELOG.md). Releases are tagged `vX.Y.Z`; the Docker images are tagged with the same number. Commit conventions, the release process and what counts as a breaking change are in [CONTRIBUTING.md](CONTRIBUTING.md). Before upgrading, read the changelog entries between your version and the new one.
 
 ## 🔐 Security notes
 

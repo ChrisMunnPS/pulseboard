@@ -1,6 +1,6 @@
-import type { ZodType } from 'zod';
 import { InventoryDoc, Metrics } from './collector-schema';
 import type { Live } from './live';
+import { parseDoc } from './ssh-errors';
 import { fromInventory, fromMetrics } from './ssh-map';
 import { runCollector, type SshTarget } from './ssh-run';
 import type { DeviceRow } from './types';
@@ -12,12 +12,6 @@ export function sshTargetOf(row: Pick<DeviceRow, 'address' | 'monitor_config' | 
   return { host: row.address, port: c.port ?? 22, username: c.username ?? '', privateKey: secret.privateKey ?? '', pinned: c.hostKey ?? null };
 }
 
-export function parseDoc<T>(schema: ZodType<T>, text: string): T {
-  if (!text.trim()) throw new Error('The device returned nothing. Check that authorized_keys forces the Pulseboard collector command for this key.');
-  try { return schema.parse(JSON.parse(text)); }
-  catch { throw new Error('The collector returned unexpected data. Make sure the collector script on the device is the one that came with this version of Pulseboard.'); }
-}
-
 const MIN_INTERVAL_MS = 55_000; // collecting over SSH is heavier than ping or SNMP, so it runs about once a minute
 const INVENTORY_EVERY_MS = 3_600_000;
 
@@ -25,8 +19,9 @@ const INVENTORY_EVERY_MS = 3_600_000;
 export async function collectSsh(row: DeviceRow, l: Live, force: boolean): Promise<boolean> {
   if (!force && Date.now() - l.sshAt < MIN_INTERVAL_MS) return false;
   const target = sshTargetOf(row);
-  const m = fromMetrics(parseDoc(Metrics, (await runCollector(target, 'metrics')).stdout));
-  Object.assign(l, { cpu: m.cpu, cores: m.cores, memory: m.memory, disk: m.disk, volumes: m.volumes, interfaces: m.interfaces, processes: m.processes, services: m.services, uptimeS: m.uptimeS, sysDescr: m.sysDescr });
+  const run = await runCollector(target, 'metrics');
+  const m = fromMetrics(parseDoc(Metrics, run.stdout, run.stderr));
+  Object.assign(l, { cpu: m.cpu, cores: m.cores, memory: m.memory, disk: m.disk, volumes: m.volumes, interfaces: m.interfaces, processes: m.processes, services: m.services, notes: m.notes, uptimeS: m.uptimeS, sysDescr: m.sysDescr });
   l.sshAt = Date.now();
   if (!l.inventory || Date.now() - l.inventoryAt > INVENTORY_EVERY_MS) {
     l.inventoryAt = Date.now(); // a failed inventory is not retried every minute

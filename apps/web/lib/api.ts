@@ -2,7 +2,7 @@
 import type { Device, FleetTick } from '@pulse/shared';
 import { useEffect, useState } from 'react';
 
-const apiBase = () => `${location.protocol}//${location.hostname}:${process.env.NEXT_PUBLIC_API_PORT ?? '4000'}`;
+const apiBase = () => `${location.protocol}//${location.hostname}:${process.env.NEXT_PUBLIC_API_PORT ?? '8477'}`;
 const token = () => localStorage.getItem('token') ?? '';
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -52,6 +52,16 @@ export function useFleet() {
   }, []);
 
   return { devices, history, live };
+}
+
+/** Like download(), for endpoints that need a request body. */
+export async function downloadPost(path: string, body: unknown, filename: string): Promise<void> {
+  const res = await fetch(apiBase() + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token()}` }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export const currentRole = () => (typeof localStorage === 'undefined' ? '' : localStorage.getItem('role') ?? '');

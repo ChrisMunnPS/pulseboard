@@ -16,8 +16,10 @@ import { runPing, tcpCheck } from './ping';
 import { lockedFor, recordFail } from './ratelimit';
 import { friendlySnmpError, identify, type SnmpCfg } from './snmp';
 import { Metrics } from './collector-schema';
-import { parseDoc, sshTargetOf } from './ssh-collect';
+import { parseDoc } from './ssh-errors';
+import { sshTargetOf } from './ssh-collect';
 import { authorizedLine, newKey, peekKey, publicLineOf, takeKey } from './sshkeys';
+import { windowsSetupScript } from './ssh-setup';
 import { runCollector } from './ssh-run';
 import type { DeviceRow } from './types';
 import { vault } from './vault-instance';
@@ -81,7 +83,7 @@ async function probe(i: DeviceInput, existing: DeviceRow | null, owner: string):
   if (i.monitor === 'ssh') {
     const t = { ...sshTargetOf({ address: i.address, monitor_config: b.config, monitor_secret_enc: vault.seal(JSON.stringify(b.secret)) }), pinned: i.ssh?.hostKey ?? null };
     const out = await runCollector(t, 'metrics');
-    const m = parseDoc(Metrics, out.stdout);
+    const m = parseDoc(Metrics, out.stdout, out.stderr);
     return { message: `SSH works: ${m.hostname ?? i.address}${m.os ? ` (${m.os})` : ''}`, hostKey: out.hostKey };
   }
   if (i.monitor === 'ping') {
@@ -187,6 +189,23 @@ export async function registerDeviceRoutes(app: FastifyInstance): Promise<void> 
     return reply.header('content-type', 'text/plain; charset=utf-8')
       .header('content-disposition', `attachment; filename="${q.data.os === 'windows' ? 'collect.ps1' : 'pulseboard-collect'}"`)
       .send(fs.readFileSync(path.join(COLLECTORS, file), 'utf8'));
+  });
+
+  // One ready-to-run PowerShell script for a Windows computer: installs OpenSSH if needed, the collector, and the key
+  app.post('/api/v1/ssh/windows-setup', { preHandler: guard('device:manage') }, async (req, reply) => {
+    const q = z.object({
+      keyId: z.string().max(64).optional(), deviceId: z.string().uuid().optional(),
+      name: z.string().max(60).default('device'),
+      username: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._@\\-]+$/, 'The username can contain letters, digits and . _ @ - only.'),
+    }).safeParse(req.body);
+    if (!q.success) return reply.code(400).send({ error: clean(q.error) });
+    let pub: string | null = null;
+    if (q.data.keyId) { const pem = peekKey(q.data.keyId, req.user.sub); pub = pem ? publicLineOf(pem) : null; }
+    else if (q.data.deviceId) { const row = findDevice(q.data.deviceId); if (row?.monitor === 'ssh') pub = publicLineOf(sshTargetOf(row).privateKey); }
+    if (!pub) return reply.code(400).send({ error: 'Generate a key first. The earlier one may have expired.' });
+    const script = windowsSetupScript({ name: q.data.name, username: q.data.username, authorizedLine: authorizedLine('windows', pub, q.data.name), collector: fs.readFileSync(path.join(COLLECTORS, 'collect.ps1'), 'utf8') });
+    await audit(req.user.sub, 'ssh.setup-script', q.data.name);
+    return reply.header('content-type', 'text/plain; charset=utf-8').header('content-disposition', 'attachment; filename="pulseboard-setup.ps1"').send(script);
   });
 
   // The authorized_keys line for a device that already has a key (to set up a second copy, or after a reinstall)

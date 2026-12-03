@@ -21,18 +21,18 @@ const CHANGED = 'The device presented a different host key than the one you conf
  * Runs the collector over SSH. Only the fixed word "metrics" or "inventory" is ever sent; the device's authorized_keys
  * entry decides what actually runs. With a pinned host key, any other key stops the connection before anything is sent.
  */
-export function runCollector(t: SshTarget, mode: 'metrics' | 'inventory'): Promise<{ stdout: string; hostKey: string }> {
+export function runCollector(t: SshTarget, mode: 'metrics' | 'inventory'): Promise<{ stdout: string; stderr: string; hostKey: string }> {
   return new Promise((resolve, reject) => {
     const c = new Client();
-    let hostKey = '', mismatch = false, settled = false;
-    const end = (err: Error | null, out = '') => { if (settled) return; settled = true; clearTimeout(timer); c.destroy(); if (err) reject(err); else resolve({ stdout: out, hostKey }); };
+    let hostKey = '', mismatch = false, settled = false, errText = '';
+    const end = (err: Error | null, out = '') => { if (settled) return; settled = true; clearTimeout(timer); c.destroy(); if (err) reject(err); else resolve({ stdout: out, stderr: errText, hostKey }); };
     const timer = setTimeout(() => end(new Error('The collector took too long to answer.')), 45_000);
     c.on('ready', () => {
       c.exec(mode, (err, stream) => {
         if (err) return end(err);
         let out = '', over = false;
         stream.on('data', (d: Buffer) => { if (out.length < MAX_OUTPUT) out += d.toString('utf8'); else over = true; });
-        stream.stderr.on('data', () => undefined);
+        stream.stderr.on('data', (d: Buffer) => { if (errText.length < 4096) errText += d.toString('utf8'); }); // kept, so a failure can say why
         stream.on('close', () => end(over ? new Error('The collector returned too much data.') : null, out));
       });
     });

@@ -11,4 +11,4 @@ sed -e "s|^DB_PASSWORD=.*|DB_PASSWORD=$(rand 24)|" \
     -e "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$pw|" .env.example > .env
 echo "Created .env"
 echo "Admin sign-in: $email / $pw"
-echo "Next: docker compose up -d, then open http://localhost:3000"
+echo "Next: docker compose up -d, then open http://localhost:8476"

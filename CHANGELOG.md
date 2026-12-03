@@ -6,6 +6,35 @@ maintained by release-please from [Conventional Commit](https://www.conventional
 
 Versions 0.1.0 to 0.5.0 were development builds handed over as archives, so they have no release dates.
 
+## [0.7.2]
+
+### Fixed
+- **Windows collector failed for standard (non-administrator) accounts.** It needed the Windows performance counters, which only administrators and members of "Performance Monitor Users" can read, and it crashed with "Cannot index into a null array" when they were missing. It now carries on without them (overall CPU from the processor record, no per-core or network rates) and reports a note instead of failing.
+- The Windows setup script now adds a standard SSH user to "Performance Monitor Users", so the counters work without administrator rights.
+- The instructions for running the downloaded setup script now work from a command prompt as well as PowerShell, and explain quoting a renamed file such as `pulseboard-setup (1).ps1`.
+
+### Added
+- A "Limited data" notice on the device page when the collector could not read everything, with the reason.
+- Tests for the Windows collector using stand-ins for the Windows queries, run under strict mode, covering counters available, failing quietly, and denied.
+
+## [0.7.1]
+
+### Fixed
+- SSH: when the collector produced nothing, Pulseboard threw away the device's error text and only said "the device returned nothing". It now shows what the device reported, and tells a key that is not restricted to the collector apart from a collector that fails.
+- The Windows collector now reports a failure and its line number on its error stream (which Pulseboard shows), and no longer trips over a missing console when setting its output encoding.
+
+### Changed
+- The default published ports are now 8476 (web) and 8477 (API) instead of 3000 and 4000, which many other containers use. An existing `.env` keeps its own values. Change `WEB_PORT` and `API_PORT` in `.env` and run `docker compose up -d --build` to move to the new ones.
+
+## [0.7.0]
+
+### Added
+- **One-step Windows setup.** The SSH form generates a PowerShell script for the computer. It installs the OpenSSH Server if needed, installs the collector, adds the device's key with the permissions Windows OpenSSH requires, and prints the computer's host key fingerprints to compare. It works for administrator and standard accounts, and is safe to run again.
+
+### Changed
+- The SSH setup text now says plainly that the `authorized_keys` line is text for a file, never a command to run.
+- GitHub Actions in all workflows moved to versions that run on Node 24 (`checkout` and `setup-node` v7, the Docker actions, `release-please` v5, the pull-request title check v6, and a newer `trivy-action`). Action updates are grouped into one weekly Dependabot pull request.
+
 ## [0.6.0]
 
 ### Added
@@ -82,4 +111,7 @@ Versions 0.1.0 to 0.5.0 were development builds handed over as archives, so they
 ### Added
 - Foundation: monorepo, Docker Compose stack, self-migrating TimescaleDB schema, sign-in with roles, audit log, a live dashboard with simulated metrics, and light and dark themes.
 
+[0.7.2]: https://github.com/OWNER/REPO/releases/tag/v0.7.2
+[0.7.1]: https://github.com/OWNER/REPO/releases/tag/v0.7.1
+[0.7.0]: https://github.com/OWNER/REPO/releases/tag/v0.7.0
 [0.6.0]: https://github.com/OWNER/REPO/releases/tag/v0.6.0

@@ -3,7 +3,7 @@ import { DEVICE_TYPES, OS_CHOICES, type DeviceDetail, type DeviceType, type Snmp
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
-import { api, download } from '@/lib/api';
+import { api, download, downloadPost } from '@/lib/api';
 
 const STEPS = ['Device', 'Address', 'Monitoring', 'Review'];
 const TYPE_LABEL: Record<DeviceType, string> = { computer: 'Computer', server: 'Server', router: 'Router', switch: 'Switch', firewall: 'Firewall', 'access-point': 'Access point', nas: 'NAS', other: 'Other' };
@@ -133,13 +133,15 @@ export default function DeviceForm({ id }: { id?: string }) {
                     <label className="block text-sm text-muted">SSH port<input type="number" value={f.sshPort} onChange={(e) => set('sshPort', e.target.value)} className={field} /></label>
                   </div>
                   <ol className="list-decimal space-y-2 pl-5 text-sm">
-                    <li>Download the read-only collector script: <button type="button" className="rounded border border-line bg-raised px-2 py-1 hover:border-accent" onClick={() => download(`/api/v1/ssh/collector?os=${isWin ? 'windows' : 'linux'}`, isWin ? 'collect.ps1' : 'pulseboard-collect').catch((e: Error) => setError(e.message))}>Download {isWin ? 'collect.ps1' : 'pulseboard-collect'}</button></li>
+                    {!isWin && <li>Download the read-only collector script: <button type="button" className="rounded border border-line bg-raised px-2 py-1 hover:border-accent" onClick={() => download('/api/v1/ssh/collector?os=linux', 'pulseboard-collect').catch((e: Error) => setError(e.message))}>Download pulseboard-collect</button></li>}
                     <li>Create this device&apos;s own key: <button type="button" disabled={busy === 'key'} className="rounded border border-line bg-raised px-2 py-1 hover:border-accent disabled:opacity-50" onClick={genKey}>{f.keyId ? 'Generate a new key' : 'Generate key'}</button>
                       {id && !f.authLine && <> or <button type="button" className="rounded border border-line bg-raised px-2 py-1 hover:border-accent" onClick={showLine}>show the current setup line</button></>}</li>
+                    {isWin && <li>Download the Windows setup script, which does everything for you: <button type="button" disabled={!f.sshUser.trim() || !(f.keyId || id)} className="rounded border border-line bg-raised px-2 py-1 hover:border-accent disabled:opacity-50" onClick={() => downloadPost('/api/v1/ssh/windows-setup', { name: f.name || 'device', username: f.sshUser, ...(f.keyId ? { keyId: f.keyId } : { deviceId: id }) }, 'pulseboard-setup.ps1').catch((e: Error) => setError(e.message))}>Download pulseboard-setup.ps1</button>
+                      <span className="block text-muted">Then open <b>PowerShell as Administrator</b> (right-click Start, then Terminal (Admin)) go to the folder it downloaded to (usually Downloads: <code>cd %USERPROFILE%\Downloads</code> in a command prompt, or <code>cd $HOME\Downloads</code> in PowerShell) and run: <code>powershell -ExecutionPolicy Bypass -File &quot;.\pulseboard-setup.ps1&quot;</code>. If the browser renamed it, for example to <code>pulseboard-setup (1).ps1</code>, use that name inside the quotes. It installs the OpenSSH Server if needed, the collector, and the key, then shows the computer&apos;s fingerprint.</span></li>}
                   </ol>
                   {f.authLine && (
                     <div className="space-y-2">
-                      <label className="block text-sm text-muted">3. Add this line to the user&apos;s authorized_keys on the device
+                      <label className="block text-sm text-muted">{isWin ? 'Manual setup instead:' : 'Next:'} this line goes <b>inside the user&apos;s authorized_keys file</b> on the device. It is text for a file, not a command, so never paste it into PowerShell, a command prompt or the Run box.
                         <textarea readOnly rows={4} value={f.authLine} onFocus={(e) => e.currentTarget.select()} className={`${field} font-mono text-xs`} /></label>
                       <button type="button" className="rounded border border-line bg-raised px-2 py-1 text-sm hover:border-accent" onClick={() => navigator.clipboard?.writeText(f.authLine)}>Copy line</button>
                       <details className="rounded-lg bg-raised p-3 text-sm text-muted"><summary className="cursor-pointer text-ink">Setup steps for {isWin ? 'Windows' : 'Linux'}</summary>
@@ -147,7 +149,7 @@ export default function DeviceForm({ id }: { id?: string }) {
                           <ol className="mt-2 list-decimal space-y-1 pl-5">
                             <li>In PowerShell as administrator: <code>Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0</code>, then <code>Start-Service sshd; Set-Service sshd -StartupType Automatic</code>.</li>
                             <li>Copy the script to <code>C:\ProgramData\Pulseboard\collect.ps1</code>. The comments at the top of the script show how to let the user read it but not change it.</li>
-                            <li>Put the line above in <code>C:\Users\&lt;user&gt;\.ssh\authorized_keys</code>. If that user is an administrator, use <code>C:\ProgramData\ssh\administrators_authorized_keys</code> instead (a standard user is safer).</li>
+                            <li>(The setup script does these steps for you.) Put the line above in <code>C:\Users\&lt;user&gt;\.ssh\authorized_keys</code>. If that user is an administrator, use <code>C:\ProgramData\ssh\administrators_authorized_keys</code> instead (a standard user is safer).</li>
                             <li>Allow TCP port 22 from the Pulseboard computer in Windows Firewall. Pulseboard in Docker reaches this PC as <b>host.docker.internal</b>.</li>
                           </ol>
                         ) : (

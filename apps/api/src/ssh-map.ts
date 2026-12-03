@@ -14,7 +14,7 @@ export function fromMetrics(m: Metrics) {
     cpu: m.cpu.loadPct === null ? null : Math.round(m.cpu.loadPct), cores: m.cpu.perCore.map(Math.round),
     memory: m.memory.totalBytes && m.memory.usedBytes !== null ? pct(m.memory.usedBytes, m.memory.totalBytes) : null,
     disk: volumes.length ? Math.max(...volumes.map((v) => v.usedPct)) : null,
-    volumes, interfaces, processes, services, uptimeS: m.uptimeS === null ? null : Math.round(m.uptimeS), sysDescr: m.os,
+    volumes, interfaces, processes, services, notes: m.notes, uptimeS: m.uptimeS === null ? null : Math.round(m.uptimeS), sysDescr: m.os,
   };
 }
 

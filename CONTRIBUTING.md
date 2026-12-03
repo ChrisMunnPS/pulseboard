@@ -14,7 +14,7 @@ Versions look like `MAJOR.MINOR.PATCH`.
 | **MINOR** | A new feature that does not break anything | A new page, monitoring method, notification channel or alert rule |
 | **PATCH** | A fix that changes no behaviour people rely on | A bug fix, a clearer message, a dependency security update |
 
-While the major number is `0` (before 1.0), anything may change. This project then uses the common rule that **breaking changes bump MINOR** and features and fixes bump PATCH.
+While the major number is `0` (before 1.0), anything may change. This project then uses the common rule that **breaking changes and new features both bump MINOR**, and fixes bump PATCH.
 
 **What counts as the public interface:** the REST API under `/api/v1`, the WebSocket messages, the settings in `.env`, the database migrations, the collector scripts and their JSON `schema`, and the Docker image tags.
 
@@ -59,6 +59,10 @@ npm audit --audit-level=high
 npm run bundle --workspace apps/api
 npm run build --workspace apps/web
 ```
+
+## 🧰 Keeping CI current
+
+GitHub is moving its runners to Node 24, so workflows must use action versions that run on it (they show a deprecation warning otherwise). Dependabot opens one grouped pull request a week for action updates. For stricter supply-chain safety, pin each third-party action to a full commit SHA (Dependabot keeps SHA pins up to date).
 
 ## 🔐 Security
 

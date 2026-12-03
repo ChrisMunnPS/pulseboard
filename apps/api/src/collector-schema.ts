@@ -13,6 +13,7 @@ export const Metrics = z.object({
   network: z.array(z.object({ name: z.string().max(80), mac: ns(40), up: z.boolean().nullable().optional().transform((v) => v ?? null), speedMbps: nn, inBps: nn, outBps: nn })).max(128).default([]),
   processes: z.array(z.object({ pid: z.number().int(), name: z.string().max(80), cpuPct: nn, memBytes: nn })).max(500).default([]),
   services: z.array(z.object({ name: z.string().max(120), display: ns(200), state: z.enum(['Running', 'Stopped', 'Failed']), startType: ns(30) })).max(3000).default([]),
+  notes: z.array(z.string().max(300)).max(10).default([]),
 });
 export type Metrics = z.infer<typeof Metrics>;
 
